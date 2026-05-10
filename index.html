@@ -1,0 +1,1101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Shopping Cart | Knapsack Algorithm</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <script>
+    tailwind.config = {
+        theme: {
+            extend: {
+                fontFamily: {
+                    display: ['Space Grotesk', 'sans-serif'],
+                    body: ['DM Sans', 'sans-serif'],
+                }
+            }
+        }
+    };
+    </script>
+    <style>
+        :root {
+            --bg: #0B0E18;
+            --surface: #111625;
+            --card: #181E30;
+            --card-hover: #1F2740;
+            --border: #262E48;
+            --fg: #E8EAF0;
+            --muted: #7B7F94;
+            --accent: #E8A838;
+            --accent-glow: rgba(232,168,56,0.2);
+            --dp: #10B981;
+            --dp-dim: rgba(16,185,129,0.1);
+            --greedy: #F97316;
+            --greedy-dim: rgba(249,115,22,0.1);
+            --danger: #EF4444;
+        }
+        *{box-sizing:border-box;margin:0;padding:0}
+        body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--fg);overflow-x:hidden}
+        h1,h2,h3,h4,h5,h6{font-family:'Space Grotesk',sans-serif}
+        ::-webkit-scrollbar{width:5px}
+        ::-webkit-scrollbar-track{background:var(--bg)}
+        ::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+
+        /* Particle canvas */
+        #particleBg{position:fixed;inset:0;z-index:0;pointer-events:none;opacity:0.5}
+
+        /* Ambient background layers */
+        .bg-mesh{position:fixed;inset:0;z-index:0;pointer-events:none;
+            background:radial-gradient(ellipse 900px 600px at 12% 10%,rgba(232,168,56,0.06),transparent 70%),
+                        radial-gradient(ellipse 700px 500px at 88% 80%,rgba(16,185,129,0.05),transparent 70%),
+                        radial-gradient(ellipse 500px 400px at 50% 45%,rgba(249,115,22,0.03),transparent 70%)}
+        .bg-grid{position:fixed;inset:0;z-index:0;pointer-events:none;
+            background-image:linear-gradient(var(--border) 1px,transparent 1px),linear-gradient(90deg,var(--border) 1px,transparent 1px);
+            background-size:64px 64px;opacity:0.08;
+            mask-image:radial-gradient(ellipse 65% 50% at 50% 35%,black,transparent)}
+
+        /* Floating orbs */
+        .orb{position:fixed;border-radius:50%;filter:blur(100px);pointer-events:none;z-index:0}
+        .orb-1{width:380px;height:380px;background:rgba(232,168,56,0.06);top:-100px;left:-80px;animation:drift1 24s ease-in-out infinite}
+        .orb-2{width:300px;height:300px;background:rgba(16,185,129,0.05);bottom:-70px;right:-50px;animation:drift2 28s ease-in-out infinite}
+        .orb-3{width:200px;height:200px;background:rgba(249,115,22,0.04);top:40%;right:15%;animation:drift3 20s ease-in-out infinite}
+        @keyframes drift1{0%,100%{transform:translate(0,0)}50%{transform:translate(70px,50px)}}
+        @keyframes drift2{0%,100%{transform:translate(0,0)}50%{transform:translate(-60px,-40px)}}
+        @keyframes drift3{0%,100%{transform:translate(0,0)}33%{transform:translate(-30px,40px)}66%{transform:translate(40px,-20px)}}
+
+        /* Budget slider */
+        .budget-slider{-webkit-appearance:none;appearance:none;width:100%;height:8px;background:var(--border);border-radius:4px;outline:none;transition:background .2s}
+        .budget-slider::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:26px;height:26px;border-radius:50%;background:var(--accent);cursor:pointer;box-shadow:0 0 16px var(--accent-glow);transition:transform .2s,box-shadow .2s}
+        .budget-slider::-webkit-slider-thumb:hover{transform:scale(1.2);box-shadow:0 0 24px var(--accent-glow)}
+        .budget-slider::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:var(--accent);cursor:pointer;border:none;box-shadow:0 0 16px var(--accent-glow)}
+
+        /* Product cards */
+        .product-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:14px;transition:all .3s cubic-bezier(.4,0,.2,1);position:relative;overflow:hidden;cursor:default}
+        .product-card:hover{background:var(--card-hover);transform:translateY(-4px);box-shadow:0 12px 32px rgba(0,0,0,.4)}
+        .product-card.sel-dp{border-color:var(--dp);box-shadow:0 0 20px var(--dp-dim)}
+        .product-card.sel-greedy{border-color:var(--greedy);box-shadow:0 0 20px var(--greedy-dim)}
+        .product-card.sel-both{border-color:var(--accent);box-shadow:0 0 24px var(--accent-glow)}
+        .product-card .scan-flash{position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(232,168,56,0.1),transparent);transform:translateX(-100%);pointer-events:none}
+
+        /* Value bar */
+        .vbar{height:4px;background:var(--border);border-radius:2px;overflow:hidden}
+        .vbar-fill{height:100%;border-radius:2px;transition:width .6s cubic-bezier(.4,0,.2,1)}
+
+        /* Category badge */
+        .cat-badge{font-size:10px;padding:2px 8px;border-radius:999px;font-weight:600;letter-spacing:.03em;white-space:nowrap}
+
+        /* Selection dot */
+        .sel-dot{position:absolute;top:8px;right:8px;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:9px;color:#fff;z-index:2;animation:popIn .3s cubic-bezier(.4,0,.2,1)}
+
+        /* Filter tab */
+        .ftab{padding:5px 14px;border-radius:999px;font-size:12px;font-weight:600;cursor:pointer;transition:all .2s;border:1px solid var(--border);background:transparent;color:var(--muted);font-family:'DM Sans',sans-serif}
+        .ftab:hover{color:var(--fg);border-color:var(--muted)}
+        .ftab.on{background:var(--accent);color:#0B0E18;border-color:var(--accent)}
+
+        /* Buttons */
+        .btn-go{background:linear-gradient(135deg,var(--accent),#D4922E);color:#0B0E18;font-weight:700;padding:13px 32px;border-radius:12px;border:none;cursor:pointer;font-size:14px;transition:all .25s;font-family:'Space Grotesk',sans-serif;letter-spacing:.02em;position:relative;overflow:hidden}
+        .btn-go::before{content:'';position:absolute;inset:-2px;border-radius:14px;background:linear-gradient(135deg,var(--accent),#D4922E,var(--accent));z-index:-1;opacity:0;filter:blur(8px);transition:opacity .3s}
+        .btn-go:hover{transform:translateY(-2px);box-shadow:0 8px 28px var(--accent-glow)}
+        .btn-go:hover::before{opacity:1}
+        .btn-go:active{transform:translateY(0)}
+        .btn-go:disabled{opacity:.5;cursor:not-allowed;transform:none}
+        .btn-go.pulse{animation:btnPulse 2s ease-in-out infinite}
+        @keyframes btnPulse{0%,100%{box-shadow:0 0 0 0 var(--accent-glow)}50%{box-shadow:0 0 0 10px transparent}}
+
+        .btn-ghost{background:transparent;border:1px solid var(--border);color:var(--muted);padding:8px 16px;border-radius:8px;cursor:pointer;font-size:12px;font-weight:600;transition:all .2s;font-family:'DM Sans',sans-serif}
+        .btn-ghost:hover{color:var(--fg);border-color:var(--muted);background:rgba(255,255,255,.03)}
+
+        .btn-add{background:linear-gradient(135deg,var(--accent),#D4922E);color:#0B0E18;font-weight:700;padding:10px 22px;border-radius:8px;border:none;cursor:pointer;font-size:13px;transition:all .25s;font-family:'Space Grotesk',sans-serif}
+        .btn-add:hover{transform:translateY(-1px);box-shadow:0 4px 16px var(--accent-glow)}
+
+        .btn-danger{background:transparent;border:none;color:var(--muted);cursor:pointer;font-size:12px;padding:4px 6px;border-radius:4px;transition:all .2s}
+        .btn-danger:hover{color:var(--danger);background:rgba(239,68,68,0.1)}
+
+        /* Glassmorphic panel */
+        .rpanel{background:rgba(24,30,48,0.7);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--border);border-radius:16px;padding:22px;position:relative;overflow:hidden;transition:all .3s}
+        .rpanel:hover{border-color:rgba(255,255,255,0.08)}
+        .rpanel::before{content:'';position:absolute;top:0;left:0;right:0;height:3px}
+        .rpanel.dp-p::before{background:linear-gradient(90deg,var(--dp),rgba(16,185,129,.15))}
+        .rpanel.greedy-p::before{background:linear-gradient(90deg,var(--greedy),rgba(249,115,22,.15))}
+
+        /* Cart item */
+        .cart-item{display:flex;align-items:center;justify-content:space-between;padding:7px 10px;background:var(--surface);border-radius:8px;margin-bottom:5px;transition:background .2s}
+        .cart-item:hover{background:var(--card-hover)}
+
+        /* Metric card */
+        .mcard{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;text-align:center;transition:all .3s}
+        .mcard:hover{background:var(--card);transform:translateY(-3px);box-shadow:0 8px 24px rgba(0,0,0,.3)}
+
+        /* Form elements */
+        .form-input{width:100%;padding:9px 12px;background:var(--surface);border:1px solid var(--border);border-radius:8px;color:var(--fg);font-size:13px;font-family:'DM Sans',sans-serif;outline:none;transition:border-color .2s,box-shadow .2s}
+        .form-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-glow)}
+        .form-input::placeholder{color:var(--muted)}
+        .form-select{width:100%;padding:9px 12px;background:var(--surface);border:1px solid var(--border);border-radius:8px;color:var(--fg);font-size:13px;font-family:'DM Sans',sans-serif;outline:none;transition:border-color .2s;cursor:pointer}
+        .form-select:focus{border-color:var(--accent)}
+        .form-select option{background:var(--card);color:var(--fg)}
+        .form-label{display:block;font-size:11px;font-weight:600;color:var(--muted);margin-bottom:4px;text-transform:uppercase;letter-spacing:.06em}
+
+        /* Modal */
+        .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.65);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);z-index:100;display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity .3s}
+        .modal-overlay.open{opacity:1;pointer-events:auto}
+        .modal-box{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:28px;width:90%;max-width:440px;transform:translateY(24px) scale(0.96);transition:transform .35s cubic-bezier(.4,0,.2,1)}
+        .modal-overlay.open .modal-box{transform:translateY(0) scale(1)}
+
+        /* Animations */
+        @keyframes fadeUp{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
+        @keyframes slideL{from{opacity:0;transform:translateX(-28px)}to{opacity:1;transform:translateX(0)}}
+        @keyframes slideR{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:translateX(0)}}
+        @keyframes scanLine{0%{transform:translateX(-100%)}100%{transform:translateX(200%)}}
+        @keyframes popIn{0%{transform:scale(0)}60%{transform:scale(1.2)}100%{transform:scale(1)}}
+        @keyframes cardIn{from{opacity:0;transform:translateY(20px) scale(0.95)}to{opacity:1;transform:translateY(0) scale(1)}}
+        .anim-fade{animation:fadeUp .5s ease both}
+        .anim-sl{animation:slideL .55s ease both}
+        .anim-sr{animation:slideR .55s ease both}
+
+        /* Toast system */
+        #toastBox{position:fixed;bottom:20px;right:20px;z-index:200;display:flex;flex-direction:column-reverse;gap:10px;pointer-events:none;max-width:420px}
+        .toast{background:rgba(24,30,48,0.92);backdrop-filter:blur(10px);border:1px solid var(--border);border-radius:12px;padding:14px 22px;box-shadow:0 8px 32px rgba(0,0,0,.5);animation:fadeUp .35s cubic-bezier(.4,0,.2,1);display:flex;align-items:center;gap:10px;pointer-events:auto;max-width:400px}
+        .toast.ok{border-left:3px solid var(--dp)}
+        .toast.info{border-left:3px solid var(--accent)}
+        .toast.err{border-left:3px solid var(--danger)}
+
+        /* Delete button */
+        .del-btn{position:absolute;top:6px;left:6px;width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(239,68,68,0.12);color:var(--danger);font-size:8px;border:none;cursor:pointer;opacity:0;transition:all .2s;z-index:3}
+        .product-card:hover .del-btn{opacity:1}
+        .del-btn:hover{background:rgba(239,68,68,0.3);transform:scale(1.15)}
+
+        /* Empty state */
+        .empty-state{text-align:center;padding:48px 20px;color:var(--muted)}
+        .empty-state i{font-size:40px;margin-bottom:14px;opacity:0.3}
+
+        /* Legend strip */
+        .legend-strip{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:10px 16px;background:var(--surface);border:1px solid var(--border);border-radius:10px;font-size:11px;color:var(--muted)}
+        .legend-strip .dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+
+        /* Shortcut hint */
+        .shortcut-hint{font-size:10px;color:var(--muted);margin-top:4px;opacity:0.7}
+
+        /* Responsive */
+        @media(max-width:768px){
+            .res-grid{grid-template-columns:1fr!important}
+            .met-grid{grid-template-columns:1fr 1fr!important}
+            .chart-grid{grid-template-columns:1fr!important}
+            .budget-row{flex-direction:column!important}
+            .budget-row .btn-go{width:100%}
+        }
+        @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+    </style>
+</head>
+<body class="min-h-screen">
+    <!-- Background layers -->
+    <canvas id="particleBg"></canvas>
+    <div class="bg-mesh"></div>
+    <div class="bg-grid"></div>
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+
+    <div class="relative z-10">
+        <!-- Header -->
+        <header class="pt-10 pb-6 px-5">
+            <div class="max-w-6xl mx-auto text-center">
+                <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] text-xs text-[var(--muted)] mb-5 font-semibold tracking-wide">
+                    <i class="fas fa-shopping-cart text-[var(--accent)]"></i>
+                    <span>Algorithm-Powered Shopping</span>
+                </div>
+                <h1 class="text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight mb-3">
+                    Smart Shopping <span style="color:var(--accent)">Cart</span>
+                </h1>
+                <p class="text-base text-[var(--muted)] max-w-xl mx-auto leading-relaxed">
+                    Add products, set a budget, and compare the optimal Dynamic Programming
+                    solution against a Greedy approximation — in real time.
+                </p>
+            </div>
+        </header>
+
+        <!-- Budget Control -->
+        <section class="px-5 pb-8" aria-label="Budget control">
+            <div class="max-w-3xl mx-auto">
+                <div class="rpanel" style="border-color:rgba(232,168,56,0.25)">
+                    <div class="flex flex-col md:flex-row items-center gap-5 budget-row" style="display:flex">
+                        <div class="flex-1 w-full">
+                            <div class="flex justify-between items-center mb-2.5">
+                                <label for="budgetSlider" class="text-sm font-medium text-[var(--muted)]">Shopping Budget</label>
+                                <span id="budgetVal" class="text-2xl font-bold font-display" style="color:var(--accent)">₹16,000</span>
+                            </div>
+                            <input type="range" id="budgetSlider" class="budget-slider" min="500" max="100000" value="16000" step="500" aria-label="Budget slider">
+                            <div class="flex justify-between text-[10px] text-[var(--muted)] mt-1.5"><span>₹500</span><span>₹1,00,000</span></div>
+                        </div>
+                        <div class="flex gap-2 flex-wrap justify-center">
+                            <button class="btn-ghost" onclick="setQuickBudget(2000)">₹2K</button>
+                            <button class="btn-ghost" onclick="setQuickBudget(5000)">₹5K</button>
+                            <button class="btn-ghost" onclick="setQuickBudget(10000)">₹10K</button>
+                            <button class="btn-ghost" onclick="setQuickBudget(25000)">₹25K</button>
+                            <button class="btn-ghost" onclick="setQuickBudget(50000)">₹50K</button>
+                        </div>
+                        <div class="text-center">
+                            <button id="runBtn" class="btn-go pulse whitespace-nowrap" onclick="runAlgorithms()">
+                                <i class="fas fa-bolt mr-2"></i>Optimize Cart
+                            </button>
+                            <div class="shortcut-hint">Ctrl + Enter</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Product Catalog -->
+        <section class="px-5 pb-8" aria-label="Product catalog">
+            <div class="max-w-6xl mx-auto">
+                <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-4">
+                    <div class="flex items-center gap-3">
+                        <h2 class="text-lg font-bold font-display">Product Catalog</h2>
+                        <span id="itemCount" class="text-xs text-[var(--muted)] bg-[var(--surface)] px-2.5 py-1 rounded-full font-semibold">0 items</span>
+                    </div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <div id="filterTabs" class="flex flex-wrap gap-1.5"></div>
+                        <button class="btn-ghost ml-1" onclick="openAddModal()">
+                            <i class="fas fa-plus mr-1" style="color:var(--accent)"></i>Add
+                        </button>
+                        <button class="btn-ghost" onclick="openBulkModal()" title="Bulk import products">
+                            <i class="fas fa-file-import mr-1" style="color:var(--accent)"></i>Import
+                        </button>
+                        <button class="btn-ghost" onclick="loadDefaults()" title="Reset to default products">
+                            <i class="fas fa-rotate-left mr-1"></i>Reset
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Selection legend (hidden until results) -->
+                <div id="legendStrip" class="legend-strip mb-4 hidden">
+                    <span class="font-semibold text-[var(--fg)]">Selection:</span>
+                    <span><span class="dot" style="background:var(--dp)"></span> DP Only</span>
+                    <span><span class="dot" style="background:var(--greedy)"></span> Greedy Only</span>
+                    <span><span class="dot" style="background:var(--accent)"></span> Both</span>
+                    <span><span class="dot" style="background:var(--border)"></span> Not Selected</span>
+                </div>
+
+                <div id="productGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3"></div>
+            </div>
+        </section>
+
+        <!-- Results -->
+        <section id="resultsSection" class="px-5 pb-8 hidden" aria-label="Algorithm results">
+            <div class="max-w-6xl mx-auto">
+                <h2 class="text-lg font-bold font-display mb-5 text-center">Algorithm Comparison</h2>
+
+                <div class="res-grid grid grid-cols-1 md:grid-cols-2 gap-5 mb-7" style="display:grid">
+                    <div class="rpanel dp-p anim-sl">
+                        <div class="flex items-center gap-3 mb-4">
+                            <div class="w-10 h-10 rounded-lg flex items-center justify-center" style="background:var(--dp-dim)">
+                                <i class="fas fa-trophy" style="color:var(--dp);font-size:16px"></i>
+                            </div>
+                            <div>
+                                <h3 class="font-bold font-display">Dynamic Programming</h3>
+                                <span class="text-[10px] text-[var(--muted)]">0/1 Knapsack — Guaranteed Optimal</span>
+                            </div>
+                        </div>
+                        <div id="dpResult"></div>
+                    </div>
+                    <div class="rpanel greedy-p anim-sr">
+                        <div class="flex items-center gap-3 mb-4">
+                            <div class="w-10 h-10 rounded-lg flex items-center justify-center" style="background:var(--greedy-dim)">
+                                <i class="fas fa-bolt" style="color:var(--greedy);font-size:16px"></i>
+                            </div>
+                            <div>
+                                <h3 class="font-bold font-display">Greedy Approximation</h3>
+                                <span class="text-[10px] text-[var(--muted)]">Value/Price Ratio — Fast Heuristic</span>
+                            </div>
+                        </div>
+                        <div id="greedyResult"></div>
+                    </div>
+                </div>
+
+                <div id="metricsBox" class="met-grid grid grid-cols-2 md:grid-cols-5 gap-3 mb-7" style="display:grid"></div>
+
+                <div class="chart-grid grid grid-cols-1 md:grid-cols-2 gap-5 mb-7" style="display:grid">
+                    <div class="rpanel">
+                        <h3 class="font-bold font-display mb-3 text-sm"><i class="fas fa-chart-column mr-1.5 text-[var(--muted)]"></i>Value & Cost Comparison</h3>
+                        <canvas id="barChart"></canvas>
+                    </div>
+                    <div class="rpanel">
+                        <h3 class="font-bold font-display mb-3 text-sm"><i class="fas fa-chart-line mr-1.5 text-[var(--muted)]"></i>Max Value vs Budget</h3>
+                        <canvas id="curveChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <div class="rpanel dp-p">
+                        <h4 class="font-bold font-display text-sm mb-2" style="color:var(--dp)"><i class="fas fa-cube mr-1"></i>How DP Works</h4>
+                        <p class="text-xs text-[var(--muted)] leading-relaxed">
+                            Builds a 2D table of size <code class="text-[var(--fg)] bg-[var(--surface)] px-1 rounded">(n+1) &times; (W+1)</code> where each cell
+                            <code class="text-[var(--fg)] bg-[var(--surface)] px-1 rounded">dp[i][w]</code> stores the maximum value achievable using the first
+                            <code class="text-[var(--fg)] bg-[var(--surface)] px-1 rounded">i</code> items with budget
+                            <code class="text-[var(--fg)] bg-[var(--surface)] px-1 rounded">w</code>.
+                            For each item it decides: skip it, or take it (if affordable). Backtracking from the final cell reveals the chosen items.
+                            Time: <code class="text-[var(--fg)] bg-[var(--surface)] px-1 rounded">O(n&times;W)</code> — pseudo-polynomial.
+                            Always finds the true optimum.
+                        </p>
+                    </div>
+                    <div class="rpanel greedy-p">
+                        <h4 class="font-bold font-display text-sm mb-2" style="color:var(--greedy)"><i class="fas fa-bolt mr-1"></i>How Greedy Works</h4>
+                        <p class="text-xs text-[var(--muted)] leading-relaxed">
+                            Sorts all items by value-to-price ratio (descending), then greedily picks each item if it fits the remaining budget.
+                            No backtracking or lookahead. Time: <code class="text-[var(--fg)] bg-[var(--surface)] px-1 rounded">O(n log n)</code> for sorting.
+                            Fast, but can miss the optimal combination — a cheap high-ratio item may block an expensive item
+                            that would contribute more total value.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <footer class="text-center py-10 px-5 text-[var(--muted)] text-xs">
+            <p>Smart Shopping Cart — Knapsack Algorithm Visualizer</p>
+            <p class="mt-1 opacity-50">Compare DP vs Greedy optimization with your own product catalog</p>
+        </footer>
+    </div>
+
+    <!-- Add Product Modal -->
+    <div id="addModal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="Add product">
+        <div class="modal-box">
+            <div class="flex items-center justify-between mb-5">
+                <h3 class="font-bold font-display text-lg">Add New Product</h3>
+                <button onclick="closeAddModal()" class="btn-danger" style="font-size:16px" aria-label="Close modal"><i class="fas fa-xmark"></i></button>
+            </div>
+            <form id="addForm" onsubmit="handleAddProduct(event)">
+                <div class="mb-4">
+                    <label class="form-label" for="inp-name">Product Name</label>
+                    <input class="form-input" id="inp-name" type="text" placeholder="e.g. Mechanical Keyboard" required maxlength="40">
+                </div>
+                <div class="grid grid-cols-2 gap-3 mb-4">
+                    <div>
+                        <label class="form-label" for="inp-price">Price (₹)</label>
+                        <input class="form-input" id="inp-price" type="number" placeholder="e.g. 3500" required min="1" max="99999">
+                    </div>
+                    <div>
+                        <label class="form-label" for="inp-value">Value (1-100)</label>
+                        <input class="form-input" id="inp-value" type="number" placeholder="e.g. 85" required min="1" max="100">
+                    </div>
+                </div>
+                <div class="mb-5">
+                    <label class="form-label" for="inp-cat">Category</label>
+                    <select class="form-select" id="inp-cat" required>
+                        <option value="">Select category...</option>
+                        <option value="Electronics">Electronics</option>
+                        <option value="Food">Food</option>
+                        <option value="Sports">Sports</option>
+                        <option value="Health">Health</option>
+                        <option value="Home">Home</option>
+                        <option value="Travel">Travel</option>
+                        <option value="Stationery">Stationery</option>
+                        <option value="Fashion">Fashion</option>
+                        <option value="Books">Books</option>
+                        <option value="Other">Other</option>
+                    </select>
+                </div>
+                <div id="formError" class="text-xs mb-3 hidden" style="color:var(--danger)"></div>
+                <div class="flex gap-3 justify-end">
+                    <button type="button" class="btn-ghost" onclick="closeAddModal()">Cancel</button>
+                    <button type="submit" class="btn-add"><i class="fas fa-plus mr-1"></i>Add Product</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Bulk Import Modal -->
+    <div id="bulkModal" class="modal-overlay" role="dialog" aria-modal="true" aria-label="Bulk import">
+        <div class="modal-box" style="max-width:540px">
+            <div class="flex items-center justify-between mb-5">
+                <h3 class="font-bold font-display text-lg">Bulk Import Products</h3>
+                <button onclick="closeBulkModal()" class="btn-danger" style="font-size:16px" aria-label="Close modal"><i class="fas fa-xmark"></i></button>
+            </div>
+            <p class="text-xs text-[var(--muted)] mb-3">Paste one product per line: <code class="text-[var(--fg)] bg-[var(--surface)] px-1.5 rounded">Name, Price, Value, Category</code></p>
+            <textarea id="bulkText" class="form-input" rows="7" placeholder="Wireless Mouse, 1500, 70, Electronics
+Denim Jacket, 3500, 80, Fashion
+Green Tea Set, 650, 60, Food" style="resize:vertical;font-size:12px;font-family:'DM Sans',monospace"></textarea>
+            <div id="bulkError" class="text-xs mt-2 mb-3 hidden" style="color:var(--danger)"></div>
+            <div class="flex gap-3 justify-end mt-4">
+                <button class="btn-ghost" onclick="closeBulkModal()">Cancel</button>
+                <button class="btn-add" onclick="handleBulkImport()"><i class="fas fa-file-import mr-1"></i>Import</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast container (stacks vertically) -->
+    <div id="toastBox"></div>
+
+<script>
+/* ======================== CATEGORY CONFIG ======================== */
+const catCfg = {
+    Electronics:{ icon:"fa-microchip",   color:"#818CF8" },
+    Food:       { icon:"fa-mug-hot",     color:"#A3E635" },
+    Sports:     { icon:"fa-dumbbell",    color:"#38BDF8" },
+    Health:     { icon:"fa-heart-pulse", color:"#FB7185" },
+    Home:       { icon:"fa-house",       color:"#FBBF24" },
+    Travel:     { icon:"fa-suitcase",    color:"#C084FC" },
+    Stationery: { icon:"fa-pen-fancy",   color:"#34D399" },
+    Fashion:    { icon:"fa-shirt",       color:"#F472B6" },
+    Books:      { icon:"fa-book",        color:"#60A5FA" },
+    Other:      { icon:"fa-box",         color:"#94A3B8" },
+};
+
+/* ======================== DEFAULT PRODUCTS (INR) ======================== */
+function getDefaultProducts() {
+    return [
+        { id:1,  name:"Wireless Headphones",  price:4720,  value:88, category:"Electronics" },
+        { id:2,  name:"Organic Coffee Beans",  price:1920,  value:72, category:"Food" },
+        { id:3,  name:"Running Shoes",         price:7120,  value:95, category:"Sports" },
+        { id:4,  name:"Smart Watch",            price:11920, value:92, category:"Electronics" },
+        { id:5,  name:"Yoga Mat",               price:2800,  value:65, category:"Sports" },
+        { id:6,  name:"Bluetooth Speaker",      price:3600,  value:78, category:"Electronics" },
+        { id:7,  name:"Premium Notebook",       price:1440,  value:55, category:"Stationery" },
+        { id:8,  name:"Protein Powder",         price:3360,  value:70, category:"Health" },
+        { id:9,  name:"Kindle Reader",          price:7920,  value:90, category:"Electronics" },
+        { id:10, name:"Cookware Set",           price:6000,  value:82, category:"Home" },
+        { id:11, name:"Desk Lamp",              price:2560,  value:60, category:"Home" },
+        { id:12, name:"Water Bottle",           price:1200,  value:45, category:"Sports" },
+        { id:13, name:"Backpack",               price:4400,  value:76, category:"Travel" },
+        { id:14, name:"Scented Candles",        price:1760,  value:50, category:"Home" },
+        { id:15, name:"Fitness Tracker",        price:5440,  value:85, category:"Health" },
+    ];
+}
+
+/* ======================== STATE ======================== */
+let products = getDefaultProducts();
+let nextId = 16;
+let budget = 16000;
+let filter = "All";
+let dpRes = null;
+let grRes = null;
+let barChartObj = null;
+let curveChartObj = null;
+
+/* ======================== CURRENCY FORMATTER ======================== */
+function fmtR(num) {
+    return '₹' + Number(num).toLocaleString('en-IN');
+}
+
+/* ======================== PARTICLE BACKGROUND ======================== */
+(function initParticles() {
+    const canvas = document.getElementById('particleBg');
+    const ctx = canvas.getContext('2d');
+    let particles = [];
+    const COUNT = 40;
+
+    function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+    }
+    resize();
+    window.addEventListener('resize', resize);
+
+    // Create particles
+    for (let i = 0; i < COUNT; i++) {
+        particles.push({
+            x: Math.random() * canvas.width,
+            y: Math.random() * canvas.height,
+            r: Math.max(0.5, Math.random() * 2),
+            dx: (Math.random() - 0.5) * 0.3,
+            dy: (Math.random() - 0.5) * 0.3,
+            opacity: Math.random() * 0.4 + 0.1,
+        });
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        for (const p of particles) {
+            p.x += p.dx;
+            p.y += p.dy;
+            // Wrap around edges
+            if (p.x < 0) p.x = canvas.width;
+            if (p.x > canvas.width) p.x = 0;
+            if (p.y < 0) p.y = canvas.height;
+            if (p.y > canvas.height) p.y = 0;
+
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(232,168,56,${p.opacity})`;
+            ctx.fill();
+        }
+
+        // Draw faint connection lines between nearby particles
+        for (let i = 0; i < particles.length; i++) {
+            for (let j = i + 1; j < particles.length; j++) {
+                const dx = particles[i].x - particles[j].x;
+                const dy = particles[i].y - particles[j].y;
+                const dist = Math.sqrt(dx * dx + dy * dy);
+                if (dist < 120) {
+                    ctx.beginPath();
+                    ctx.moveTo(particles[i].x, particles[i].y);
+                    ctx.lineTo(particles[j].x, particles[j].y);
+                    ctx.strokeStyle = `rgba(232,168,56,${0.06 * (1 - dist / 120)})`;
+                    ctx.lineWidth = 0.5;
+                    ctx.stroke();
+                }
+            }
+        }
+        requestAnimationFrame(draw);
+    }
+
+    // Respect prefers-reduced-motion
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (!mq.matches) draw();
+})();
+
+/* ======================== ALGORITHMS ======================== */
+
+// 0/1 Knapsack — Dynamic Programming (optimal)
+function knapsackDP(items, W) {
+    const n = items.length;
+    if (n === 0) return { maxVal:0, items:[], cost:0, time:0, table:[new Int32Array(W+1)], cpx:"O(0)" };
+    const dp = [];
+    for (let i = 0; i <= n; i++) dp[i] = new Int32Array(W + 1);
+
+    const t0 = performance.now();
+    for (let i = 1; i <= n; i++) {
+        const p = items[i - 1].price;
+        const v = items[i - 1].value;
+        for (let w = 0; w <= W; w++) {
+            dp[i][w] = p <= w
+                ? Math.max(dp[i - 1][w], dp[i - 1][w - p] + v)
+                : dp[i - 1][w];
+        }
+    }
+    // Backtrack to find selected items
+    const sel = [];
+    let w = W;
+    for (let i = n; i > 0; i--) {
+        if (dp[i][w] !== dp[i - 1][w]) {
+            sel.push(items[i - 1]);
+            w -= items[i - 1].price;
+        }
+    }
+    const t1 = performance.now();
+    return {
+        maxVal: dp[n][W],
+        items: sel.reverse(),
+        cost: sel.reduce((s, it) => s + it.price, 0),
+        time: t1 - t0,
+        table: dp,
+        cpx: `O(${n}\u00D7${W.toLocaleString('en-IN')})`
+    };
+}
+
+// Greedy by value/price ratio
+function knapsackGreedy(items, W) {
+    const t0 = performance.now();
+    const sorted = [...items].sort((a, b) => (b.value / b.price) - (a.value / a.price));
+    const sel = [];
+    let cost = 0, val = 0;
+    for (const it of sorted) {
+        if (cost + it.price <= W) {
+            sel.push(it);
+            cost += it.price;
+            val += it.value;
+        }
+    }
+    const t1 = performance.now();
+    return {
+        maxVal: val,
+        items: sel,
+        cost,
+        time: t1 - t0,
+        cpx: `O(${items.length} log ${items.length})`
+    };
+}
+
+// Optimized: compute greedy curve in a single pass (sort once)
+function computeGreedyCurve(items, maxW, numSteps) {
+    const sorted = [...items].sort((a, b) => (b.value / b.price) - (a.value / a.price));
+    const step = Math.max(500, Math.floor(maxW / numSteps));
+    const budgets = [], vals = [];
+
+    for (let w = 0; w <= maxW; w += step) {
+        budgets.push(w);
+        let cost = 0, val = 0;
+        for (const it of sorted) {
+            if (cost + it.price <= w) { cost += it.price; val += it.value; }
+        }
+        vals.push(val);
+    }
+    // Ensure we include the exact max budget
+    if (budgets[budgets.length - 1] !== maxW) {
+        budgets.push(maxW);
+        let cost = 0, val = 0;
+        for (const it of sorted) {
+            if (cost + it.price <= maxW) { cost += it.price; val += it.value; }
+        }
+        vals.push(val);
+    }
+    return { budgets, vals };
+}
+
+/* ======================== UI RENDERING ======================== */
+
+function renderTabs() {
+    const cats = ["All", ...new Set(products.map(p => p.category))];
+    document.getElementById("filterTabs").innerHTML = cats.map(c =>
+        `<button class="ftab${c === filter ? ' on' : ''}" onclick="setFilter('${c}')">${c}</button>`
+    ).join("");
+}
+
+function renderProducts() {
+    const list = filter === "All" ? products : products.filter(p => p.category === filter);
+    const dpIds = dpRes ? new Set(dpRes.items.map(i => i.id)) : new Set();
+    const grIds = grRes ? new Set(grRes.items.map(i => i.id)) : new Set();
+
+    document.getElementById("itemCount").textContent = products.length + " item" + (products.length !== 1 ? "s" : "");
+
+    // Show/hide legend
+    const legend = document.getElementById("legendStrip");
+    if (dpRes || grRes) legend.classList.remove("hidden");
+    else legend.classList.add("hidden");
+
+    if (list.length === 0) {
+        document.getElementById("productGrid").innerHTML =
+            `<div class="empty-state col-span-full">
+                <i class="fas fa-box-open block"></i>
+                <p class="text-sm">No products yet. Add some products to get started!</p>
+                <button class="btn-add mt-5" onclick="openAddModal()"><i class="fas fa-plus mr-1"></i>Add Product</button>
+            </div>`;
+        return;
+    }
+
+    document.getElementById("productGrid").innerHTML = list.map((p, idx) => {
+        const c = catCfg[p.category] || catCfg["Other"];
+        const ratio = (p.value / Math.max(p.price, 1)).toFixed(2);
+        const inDP = dpIds.has(p.id);
+        const inGR = grIds.has(p.id);
+        let cls = "product-card";
+        if (inDP && inGR) cls += " sel-both";
+        else if (inDP) cls += " sel-dp";
+        else if (inGR) cls += " sel-greedy";
+
+        const dot = (inDP || inGR)
+            ? `<div class="sel-dot" style="background:${inDP && inGR ? 'var(--accent)' : inDP ? 'var(--dp)' : 'var(--greedy)'}"><i class="fas fa-check" style="font-size:9px"></i></div>` : "";
+
+        return `<div class="${cls}" id="pc-${p.id}" style="animation:cardIn .4s ease ${idx * 30}ms both">
+            <div class="scan-flash"></div>
+            <button class="del-btn" onclick="removeProduct(${p.id})" title="Remove product" aria-label="Remove ${p.name}"><i class="fas fa-xmark"></i></button>
+            ${dot}
+            <div class="flex items-center gap-1.5 mb-1.5 mt-1">
+                <span class="cat-badge" style="background:${c.color}18;color:${c.color}"><i class="fas ${c.icon}" style="font-size:8px"></i> ${p.category}</span>
+            </div>
+            <h4 class="font-semibold text-[13px] mb-2 leading-snug" style="min-height:34px">${p.name}</h4>
+            <div class="flex justify-between items-baseline mb-1.5">
+                <span class="font-bold font-display text-base" style="color:var(--accent)">${fmtR(p.price)}</span>
+                <span class="text-[10px] text-[var(--muted)]">Ratio ${ratio}</span>
+            </div>
+            <div class="flex justify-between mb-0.5"><span class="text-[10px] text-[var(--muted)]">Value</span><span class="text-[10px] font-bold">${p.value}</span></div>
+            <div class="vbar"><div class="vbar-fill" style="width:${p.value}%;background:linear-gradient(90deg,${c.color},${c.color}88)"></div></div>
+        </div>`;
+    }).join("");
+}
+
+function renderPanel(id, res, type) {
+    const col = type === "dp" ? "var(--dp)" : "var(--greedy)";
+    const bg = type === "dp" ? "var(--dp-dim)" : "var(--greedy-dim)";
+    const pct = budget > 0 ? ((res.cost / budget) * 100).toFixed(1) : "0.0";
+    const remaining = budget - res.cost;
+
+    document.getElementById(id).innerHTML = `
+        <div class="grid grid-cols-3 gap-2 mb-3">
+            <div class="text-center p-2.5 rounded-lg" style="background:${bg}">
+                <div class="text-xl font-bold font-display" style="color:${col}">${res.maxVal}</div>
+                <div class="text-[10px] text-[var(--muted)]">Total Value</div>
+            </div>
+            <div class="text-center p-2.5 rounded-lg" style="background:${bg}">
+                <div class="text-xl font-bold font-display" style="color:${col}">${fmtR(res.cost)}</div>
+                <div class="text-[10px] text-[var(--muted)]">Total Cost</div>
+            </div>
+            <div class="text-center p-2.5 rounded-lg" style="background:${bg}">
+                <div class="text-xl font-bold font-display" style="color:${col}">${res.items.length}</div>
+                <div class="text-[10px] text-[var(--muted)]">Items</div>
+            </div>
+        </div>
+        <div class="mb-3">
+            <div class="flex justify-between text-[10px] mb-1">
+                <span class="text-[var(--muted)]">Budget Usage</span>
+                <span style="color:${col}">${pct}% &middot; ${fmtR(remaining)} left</span>
+            </div>
+            <div class="h-1.5 rounded-full" style="background:var(--border)">
+                <div class="h-full rounded-full" style="width:${Math.min(parseFloat(pct),100)}%;background:${col};transition:width .8s cubic-bezier(.4,0,.2,1)"></div>
+            </div>
+        </div>
+        <div class="space-y-1 max-h-52 overflow-y-auto pr-1">
+            ${res.items.length === 0 ? '<div class="text-xs text-[var(--muted)] text-center py-4">No items fit the budget</div>' :
+            res.items.map((it, i) => {
+                const cc = catCfg[it.category] || catCfg["Other"];
+                return `<div class="cart-item" style="animation:fadeUp .3s ease ${i * 50}ms both">
+                    <div class="flex items-center gap-2">
+                        <span class="w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0" style="background:${cc.color}18;color:${cc.color};font-size:9px"><i class="fas ${cc.icon}"></i></span>
+                        <span class="text-xs">${it.name}</span>
+                    </div>
+                    <div class="text-right flex-shrink-0">
+                        <span class="text-xs font-semibold" style="color:${col}">${fmtR(it.price)}</span>
+                        <span class="text-[10px] text-[var(--muted)] ml-1">v${it.value}</span>
+                    </div>
+                </div>`;
+            }).join("")}
+        </div>
+        <div class="mt-3 pt-2.5 border-t" style="border-color:var(--border)">
+            <div class="flex justify-between text-[10px] text-[var(--muted)]"><span>Execution Time</span><span class="font-mono">${res.time.toFixed(3)} ms</span></div>
+            <div class="flex justify-between text-[10px] text-[var(--muted)] mt-0.5"><span>Complexity</span><span class="font-mono">${res.cpx}</span></div>
+        </div>`;
+}
+
+function renderMetrics() {
+    if (!dpRes || !grRes) return;
+    const gap = dpRes.maxVal - grRes.maxVal;
+    const gapPct = dpRes.maxVal > 0 ? ((gap / dpRes.maxVal) * 100).toFixed(1) : "0.0";
+    const winner = gap > 0 ? "DP" : gap === 0 ? "Tie" : "Greedy";
+    const dpEff = dpRes.cost > 0 ? (dpRes.maxVal / dpRes.cost).toFixed(2) : "0";
+    const grEff = grRes.cost > 0 ? (grRes.maxVal / grRes.cost).toFixed(2) : "0";
+
+    const metrics = [
+        { icon:"fa-percent",        label:"Optimality Gap", val:`${gapPct}%`, sub: gap > 0 ? `DP gains +${gap} value` : "Both found same value", col: gap > 0 ? "var(--dp)" : "var(--accent)" },
+        { icon:"fa-trophy",         label:"Value Winner",   val:winner,       sub:`DP ${dpRes.maxVal} vs Greedy ${grRes.maxVal}`, col:winner==="DP"?"var(--dp)":winner==="Greedy"?"var(--greedy)":"var(--accent)" },
+        { icon:"fa-chart-simple",   label:"Value / Rupee",  val:`${dpEff} / ${grEff}`, sub:"DP / Greedy", col:"var(--accent)" },
+        { icon:"fa-clock",          label:"DP Time",        val:`${dpRes.time.toFixed(3)} ms`, sub:dpRes.cpx, col:"var(--dp)" },
+        { icon:"fa-bolt",           label:"Greedy Time",    val:`${grRes.time.toFixed(3)} ms`, sub:grRes.cpx, col:"var(--greedy)" },
+    ];
+
+    document.getElementById("metricsBox").innerHTML = metrics.map((m, i) =>
+        `<div class="mcard" style="animation:fadeUp .4s ease ${i * 80}ms both">
+            <i class="fas ${m.icon} text-[10px] mb-2 block" style="color:${m.col};opacity:0.6"></i>
+            <div class="text-xl font-bold font-display mb-0.5" style="color:${m.col}">${m.val}</div>
+            <div class="text-[11px] font-semibold mb-0.5">${m.label}</div>
+            <div class="text-[9px] text-[var(--muted)]">${m.sub}</div>
+        </div>`
+    ).join("");
+}
+
+/* ======================== CHARTS ======================== */
+
+function renderBarChart() {
+    const ctx = document.getElementById("barChart").getContext("2d");
+    if (barChartObj) barChartObj.destroy();
+
+    barChartObj = new Chart(ctx, {
+        type: "bar",
+        data: {
+            labels: ["Total Value", "Total Cost"],
+            datasets: [
+                { label:"DP (Optimal)", data:[dpRes.maxVal, dpRes.cost],
+                  backgroundColor:"rgba(16,185,129,0.55)", borderColor:"rgba(16,185,129,1)", borderWidth:1, borderRadius:6, borderSkipped:false },
+                { label:"Greedy", data:[grRes.maxVal, grRes.cost],
+                  backgroundColor:"rgba(249,115,22,0.55)", borderColor:"rgba(249,115,22,1)", borderWidth:1, borderRadius:6, borderSkipped:false },
+            ]
+        },
+        options: {
+            responsive:true,
+            animation:{ duration:800, easing:'easeOutQuart' },
+            plugins:{ legend:{ labels:{ color:"#7B7F94", font:{family:"DM Sans",size:11}, padding:16, usePointStyle:true, pointStyleWidth:10 } } },
+            scales:{
+                x:{ ticks:{color:"#7B7F94",font:{family:"DM Sans",size:11}}, grid:{color:"rgba(42,48,72,0.3)"}, border:{color:"rgba(42,48,72,0.5)"} },
+                y:{ ticks:{color:"#7B7F94",font:{family:"DM Sans",size:10}}, grid:{color:"rgba(42,48,72,0.3)"}, border:{color:"rgba(42,48,72,0.5)"} }
+            }
+        }
+    });
+}
+
+function renderCurveChart() {
+    const ctx = document.getElementById("curveChart").getContext("2d");
+    if (curveChartObj) curveChartObj.destroy();
+
+    const maxW = budget;
+    const numSteps = 30;
+    const greedyData = computeGreedyCurve(products, maxW, numSteps);
+
+    // Extract DP curve from the pre-computed table
+    const dpCurve = [];
+    const labels = [];
+    for (let i = 0; i < greedyData.budgets.length; i++) {
+        const w = greedyData.budgets[i];
+        labels.push(fmtR(w));
+        dpCurve.push(dpRes.table[products.length][w]);
+    }
+
+    curveChartObj = new Chart(ctx, {
+        type: "line",
+        data: {
+            labels,
+            datasets: [
+                { label:"DP (Optimal)", data:dpCurve, borderColor:"rgba(16,185,129,1)",
+                  backgroundColor:"rgba(16,185,129,0.06)", fill:true, tension:0.35, pointRadius:1.5, pointHoverRadius:4, borderWidth:2.5 },
+                { label:"Greedy", data:greedyData.vals, borderColor:"rgba(249,115,22,1)",
+                  backgroundColor:"rgba(249,115,22,0.06)", fill:true, tension:0.35, pointRadius:1.5, pointHoverRadius:4, borderWidth:2, borderDash:[6,3] },
+            ]
+        },
+        options: {
+            responsive:true,
+            animation:{ duration:1000, easing:'easeOutQuart' },
+            interaction:{ mode:'index', intersect:false },
+            plugins:{ legend:{ labels:{color:"#7B7F94",font:{family:"DM Sans",size:11},padding:16,usePointStyle:true,pointStyleWidth:10} } },
+            scales:{
+                x:{ ticks:{color:"#7B7F94",font:{family:"DM Sans",size:9},maxTicksLimit:10,rotate:0}, grid:{color:"rgba(42,48,72,0.3)"},
+                    border:{color:"rgba(42,48,72,0.5)"},
+                    title:{display:true,text:"Budget",color:"#7B7F94",font:{family:"DM Sans",size:11}} },
+                y:{ ticks:{color:"#7B7F94",font:{family:"DM Sans",size:10}}, grid:{color:"rgba(42,48,72,0.3)"},
+                    border:{color:"rgba(42,48,72,0.5)"},
+                    title:{display:true,text:"Max Value",color:"#7B7F94",font:{family:"DM Sans",size:11}} }
+            }
+        }
+    });
+}
+
+/* ======================== ACTIONS ======================== */
+
+function setFilter(c) { filter = c; renderTabs(); renderProducts(); }
+
+function setQuickBudget(val) {
+    budget = val;
+    document.getElementById("budgetSlider").value = val;
+    document.getElementById("budgetVal").textContent = fmtR(val);
+}
+
+function removeProduct(id) {
+    products = products.filter(p => p.id !== id);
+    clearResults();
+    if (filter !== "All" && !products.some(p => p.category === filter)) filter = "All";
+    renderTabs();
+    renderProducts();
+    showToast("Product removed from catalog.", "info");
+}
+
+function clearResults() {
+    dpRes = null; grRes = null;
+    document.getElementById("resultsSection").classList.add("hidden");
+    document.getElementById("legendStrip").classList.add("hidden");
+}
+
+function loadDefaults() {
+    products = getDefaultProducts();
+    nextId = 16;
+    clearResults();
+    filter = "All";
+    renderTabs();
+    renderProducts();
+    showToast("Catalog reset to default products.", "info");
+}
+
+function openAddModal() {
+    document.getElementById("addModal").classList.add("open");
+    document.getElementById("inp-name").focus();
+    document.getElementById("formError").classList.add("hidden");
+}
+function closeAddModal() {
+    document.getElementById("addModal").classList.remove("open");
+    document.getElementById("addForm").reset();
+    document.getElementById("formError").classList.add("hidden");
+}
+
+function handleAddProduct(e) {
+    e.preventDefault();
+    const name = document.getElementById("inp-name").value.trim();
+    const price = parseInt(document.getElementById("inp-price").value);
+    const value = parseInt(document.getElementById("inp-value").value);
+    const category = document.getElementById("inp-cat").value;
+    const errEl = document.getElementById("formError");
+
+    if (!name) { showFormError(errEl, "Product name is required."); return; }
+    if (!price || price < 1) { showFormError(errEl, "Price must be at least ₹1."); return; }
+    if (!value || value < 1 || value > 100) { showFormError(errEl, "Value must be between 1 and 100."); return; }
+    if (!category) { showFormError(errEl, "Please select a category."); return; }
+    if (products.length >= 50) { showFormError(errEl, "Maximum 50 products allowed."); return; }
+
+    products.push({ id: nextId++, name, price, value, category });
+    clearResults();
+    closeAddModal();
+    renderTabs();
+    renderProducts();
+    showToast(`"${name}" added to catalog!`, "ok");
+}
+
+function showFormError(el, msg) {
+    el.textContent = msg;
+    el.classList.remove("hidden");
+    setTimeout(() => el.classList.add("hidden"), 4000);
+}
+
+function openBulkModal() {
+    document.getElementById("bulkModal").classList.add("open");
+    document.getElementById("bulkText").focus();
+    document.getElementById("bulkError").classList.add("hidden");
+}
+function closeBulkModal() {
+    document.getElementById("bulkModal").classList.remove("open");
+    document.getElementById("bulkText").value = "";
+    document.getElementById("bulkError").classList.add("hidden");
+}
+
+function handleBulkImport() {
+    const text = document.getElementById("bulkText").value.trim();
+    const errEl = document.getElementById("bulkError");
+    if (!text) { showFormError(errEl, "Please paste product data."); return; }
+
+    const lines = text.split("\n").filter(l => l.trim());
+    const added = [];
+    const errors = [];
+
+    for (let i = 0; i < lines.length; i++) {
+        const parts = lines[i].split(",").map(s => s.trim());
+        if (parts.length < 3) { errors.push(`Line ${i+1}: need Name, Price, Value`); continue; }
+
+        const name = parts[0];
+        const price = parseInt(parts[1]);
+        const value = parseInt(parts[2]);
+        const category = parts[3] || "Other";
+
+        if (!name) { errors.push(`Line ${i+1}: name is empty`); continue; }
+        if (isNaN(price) || price < 1) { errors.push(`Line ${i+1}: invalid price`); continue; }
+        if (isNaN(value) || value < 1 || value > 100) { errors.push(`Line ${i+1}: value must be 1-100`); continue; }
+
+        added.push({ id: nextId++, name, price, value, category });
+    }
+
+    if (products.length + added.length > 50) {
+        showFormError(errEl, `Would exceed 50 product limit. Currently ${products.length}, trying to add ${added.length}.`);
+        return;
+    }
+
+    if (added.length === 0) {
+        showFormError(errEl, errors.join(" | ") || "No valid products found.");
+        return;
+    }
+
+    products.push(...added);
+    clearResults();
+    closeBulkModal();
+    renderTabs();
+    renderProducts();
+
+    let msg = `Imported ${added.length} product${added.length > 1 ? "s" : ""}!`;
+    if (errors.length > 0) msg += ` (${errors.length} line${errors.length > 1 ? "s" : ""} skipped)`;
+    showToast(msg, errors.length > 0 ? "info" : "ok");
+}
+
+function animateScan() {
+    const cards = document.querySelectorAll(".product-card");
+    cards.forEach((card, i) => {
+        const flash = card.querySelector(".scan-flash");
+        if (flash) {
+            setTimeout(() => {
+                flash.style.animation = "none";
+                void flash.offsetWidth;
+                flash.style.animation = "scanLine 0.45s ease forwards";
+            }, i * 40);
+        }
+    });
+}
+
+function runAlgorithms() {
+    if (products.length === 0) {
+        showToast("Add some products first before optimizing!", "err");
+        return;
+    }
+
+    const btn = document.getElementById("runBtn");
+    btn.disabled = true;
+    btn.classList.remove('pulse');
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Optimizing...';
+
+    animateScan();
+
+    // Small delay for visual feedback before heavy computation
+    setTimeout(() => {
+        dpRes = knapsackDP(products, budget);
+        grRes = knapsackGreedy(products, budget);
+
+        const sec = document.getElementById("resultsSection");
+        sec.classList.remove("hidden");
+
+        renderPanel("dpResult", dpRes, "dp");
+        renderPanel("greedyResult", grRes, "greedy");
+        renderMetrics();
+        renderProducts();
+        renderBarChart();
+        renderCurveChart();
+
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fas fa-bolt mr-2"></i>Optimize Cart';
+        btn.classList.add('pulse');
+
+        sec.scrollIntoView({ behavior:"smooth", block:"start" });
+
+        const gap = dpRes.maxVal - grRes.maxVal;
+        if (gap > 0) {
+            showToast(`DP outperforms Greedy by ${gap} value points (${((gap/dpRes.maxVal)*100).toFixed(1)}% optimality gap).`, "ok");
+        } else if (dpRes.maxVal === 0) {
+            showToast("Budget too low to afford any item!", "err");
+        } else {
+            showToast("Both algorithms found the same optimal value!", "ok");
+        }
+    }, 450);
+}
+
+/* ======================== TOAST SYSTEM ======================== */
+// Toasts stack vertically in the #toastBox container
+function showToast(msg, type) {
+    const box = document.getElementById("toastBox");
+    const el = document.createElement("div");
+    el.className = "toast " + type;
+    const icons = { ok:"fa-check-circle", info:"fa-info-circle", err:"fa-exclamation-circle" };
+    const colors = { ok:"var(--dp)", info:"var(--accent)", err:"var(--danger)" };
+    el.innerHTML = `<i class="fas ${icons[type]||icons.info}" style="color:${colors[type]||colors.info};flex-shrink:0"></i><span class="text-sm">${msg}</span>`;
+    box.appendChild(el);
+
+    // Auto-dismiss after 4.5s
+    const timer = setTimeout(() => dismissToast(el), 4500);
+    el._timer = timer;
+}
+
+function dismissToast(el) {
+    if (!el.parentNode) return;
+    clearTimeout(el._timer);
+    el.style.opacity = "0";
+    el.style.transform = "translateX(30px)";
+    el.style.transition = "all .3s ease";
+    setTimeout(() => el.remove(), 300);
+}
+
+/* ======================== KEYBOARD SHORTCUTS ======================== */
+document.addEventListener("keydown", e => {
+    if (e.key === "Escape") {
+        closeAddModal();
+        closeBulkModal();
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        e.preventDefault();
+        runAlgorithms();
+    }
+});
+
+document.getElementById("addModal").addEventListener("click", e => {
+    if (e.target === e.currentTarget) closeAddModal();
+});
+document.getElementById("bulkModal").addEventListener("click", e => {
+    if (e.target === e.currentTarget) closeBulkModal();
+});
+
+/* ======================== INIT ======================== */
+document.addEventListener("DOMContentLoaded", () => {
+    const slider = document.getElementById("budgetSlider");
+    const display = document.getElementById("budgetVal");
+    slider.addEventListener("input", e => {
+        budget = parseInt(e.target.value);
+        display.textContent = fmtR(budget);
+    });
+    // Set initial display
+    display.textContent = fmtR(budget);
+
+    renderTabs();
+    renderProducts();
+});
+</script>
+</body>
+</html>
